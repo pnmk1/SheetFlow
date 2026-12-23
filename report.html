@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SheetFlow · Приёмка оборудования</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f4ef;color:#172e29;font:16px 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums}
+header{background:#123d32;color:white;padding:18px 5%;display:flex;align-items:center;gap:14px}
+mark{background:#c9f863;color:#183522;font:bold 22px Consolas;padding:4px 8px}header b{font-size:23px;letter-spacing:-1px}
+header span{margin-left:auto;color:#dbede2}main{max-width:1500px;margin:auto;padding:36px 5%}
+h1{font-size:clamp(28px,3.3vw,54px);line-height:1.15;letter-spacing:-.04em;margin:0 0 10px}
+p{margin:5px 0;color:#526960}a,button,input{font:inherit;border:1px solid #c8d1c9;border-radius:6px;padding:10px 16px;color:inherit;background:white;cursor:pointer}
+a{background:#164f3f;color:white;text-decoration:none;float:right;margin-top:8px}
+aside{display:grid;grid-template-columns:repeat(4,1fr);margin:30px 0;border-block:1px solid #bbc9c1;padding:20px 0}
+aside div{border-right:1px solid #c6d0c8;padding-left:9%}aside div:first-child{padding:0}aside div:last-child{border:0}
+strong{font-size:clamp(27px,3vw,46px);line-height:1.2;display:block;letter-spacing:-.04em;margin-top:6px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}button[aria-pressed=true]{background:#1b382f;color:white}
+input{margin-left:auto;max-width:100%;cursor:text}article{overflow:auto;background:white;border:1px solid #d5dad4;border-radius:9px}
+table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:15px 18px;text-align:right;border-bottom:1px solid #e6e9e4}
+td:first-child,th:first-child,td:last-child,th:last-child{text-align:left}td:first-child{font:bold 17px Consolas}
+th{font-size:14px;background:#e6ebe4;color:#41584d;font-weight:600}td:nth-child(6){font-weight:600}
+.neg{color:#ae3c22}.ok{color:#207356}.flag{color:#9e5508}td:last-child:before{content:'●';font-size:12px;margin-right:8px}
+footer{padding:15px 0;color:#4f625b}small{font-size:14px}
+@media(max-width:750px){aside{grid-template-columns:1fr 1fr;gap:16px}aside div{padding:0;border:0}a{float:none;display:inline-block;margin:0 0 16px}header span{font-size:12px}input{margin:0}main{padding-top:20px}}
+</style>
+<header><mark>≋</mark><b>SheetFlow</b><span>Демо · Склад сетевого оборудования</span></header>
+<main><a id="download" download="SheetFlow.xlsx">↓ Скачать Excel</a>
+<h1>Сверка поставки № 184</h1><p>Накладная поставщика (А) и приёмка на складе (B) · Суммы в рублях</p>
+<aside></aside>
+<nav><button>Все строки</button><button>К проверке</button><button>Дубликаты</button><input type="search" placeholder="Поиск по артикулу" aria-label="Артикул"></nav>
+<article><table><thead><tr><th>Артикул</th><th>Заказано</th><th>Принято</th><th>Сумма А</th><th>Сумма B</th><th>Разница</th><th>Статус</th></tr></thead><tbody></tbody></table></article>
+<footer>Разница = B − А. Для повторов и строк без пары разница не рассчитана. В Excel доступны номера исходных записей.</footer></main>
+<script>
+const data = __RESULT__
+document.querySelector('#download').href='data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'+data.report
+const rows=data.preview
+const fmt=n=>n==null?'—':Number(n).toLocaleString('ru-RU')
+const keys=list=>new Set(list.map(r=>r[0])).size
+const pending=rows.filter(r=>r[1]!=='Совпадает')
+const diff=rows.reduce((total,row)=>total+Number(row[9]),0)
+for(const [title,value] of [['Артикулов',keys(rows)],['Совпадают',keys(rows)-keys(pending)],['К проверке',keys(pending)],['По сверенным парам',fmt(diff)+' ₽']]){
+  const block=document.createElement('div')
+  block.textContent=title
+  const strong=document.createElement('strong')
+  strong.textContent=value
+  if(title==='По сверенным парам') strong.className='neg'
+  block.append(strong)
+  document.querySelector('aside').append(block)
+}
+const buttons=[...document.querySelectorAll('button')]
+const search=document.querySelector('input')
+let active=0
+function redraw(){
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',active===i))
+  const body=document.querySelector('tbody')
+  body.replaceChildren()
+  for(const [key,status,,qtyA,costA,,qtyB,costB,,delta] of active?pending:rows){
+    if(active===2&&!status.includes('Дубликат'))continue
+    if(!key.toLowerCase().includes(search.value.trim().toLowerCase()))continue
+    const tr=body.insertRow()
+    for(const text of [key,fmt(qtyA),fmt(qtyB),fmt(costA),fmt(costB),delta>0?'+'+fmt(delta):fmt(delta),status])tr.insertCell().textContent=text
+    tr.lastChild.className=status==='Совпадает'?'ok':status==='Расхождение'?'neg':'flag'
+    if(delta<0)tr.cells[5].className='neg'
+  }
+  if(!body.rows.length){
+    const cell=body.insertRow().insertCell()
+    cell.colSpan=7
+    cell.textContent='Строк по этим условиям нет'
+  }
+}
+buttons.forEach((b,i)=>b.onclick=()=>{active=i;redraw()})
+search.oninput=redraw
+redraw()
+</script></html>

@@ -1,0 +1,94 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>SheetFlow · Сверка</title>
+<style>
+body{background:#f1f5f4;color:#16352f;font:16px system-ui;margin:5% auto;padding:0 4%;max-width:1020px}
+h1{font-size:38px;letter-spacing:-2px}main{display:flex;flex-wrap:wrap;gap:18px}
+section{background:white;border:1px solid #d2ded9;padding:22px;border-radius:14px;flex:1;min-width:240px}
+label{display:block;margin:14px 0}select,input{display:block;max-width:100%;margin-top:5px}
+select{width:100%;padding:9px}button,a{background:#05654e;color:white;border:0;border-radius:8px;padding:12px 17px;font:inherit;cursor:pointer}
+button:disabled{opacity:.5}table{border-collapse:collapse;width:100%;font-size:14px;background:white}
+td,th{padding:9px;text-align:left;border-bottom:1px solid #dde6e1}article{overflow:auto}#actions{margin:24px 0}
+</style>
+<h1>SheetFlow</h1><p>Сверка по ключу · CSV или XLSX до 10 МБ · Разница = B − A</p>
+<p style="margin:32px 0"><a href="/demo" target="_blank">Демо · Сверка поставки № 184 ↗</a></p>
+<main><section><b>A · Исходные данные</b><input type=file accept=".xlsx,.csv"><div></div></section>
+<section><b>B · Проверяемые данные</b><input type=file accept=".xlsx,.csv"><div></div></section></main>
+<div id="actions"><button disabled>Сверить</button> <a hidden download="SheetFlow.xlsx">Скачать Excel</a></div>
+<p role=status>Выберите два файла. Для примера подойдут A.csv и B.csv из папки проекта.</p><article></article>
+<script>
+const inputs = [...document.querySelectorAll('input')]
+const groups = [...document.querySelectorAll('section div')]
+const button = document.querySelector('button')
+const link = document.querySelector('a')
+const statusText = document.querySelector('[role=status]')
+const preview = document.querySelector('article')
+let files, revision = 0
+function clearReport(){
+  revision++
+  link.hidden = true
+  link.removeAttribute('href')
+  preview.replaceChildren()
+  statusText.textContent = ''
+}
+async function request(payload){
+  const response = await fetch('/',{method:'POST',body:JSON.stringify(payload)})
+  const result = await response.json()
+  if(!response.ok) throw Error(result)
+  return result
+}
+function encode(file){
+  return new Promise((resolve,reject)=>{
+    const reader = new FileReader()
+    reader.onload = ()=>resolve({name:file.name,data:reader.result.split(',')[1]})
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+}
+for(const input of inputs) input.onchange = async ()=>{
+  clearReport()
+  const current = revision
+  button.disabled = true
+  groups.forEach(group=>group.replaceChildren())
+  if(inputs.some(el=>!el.files.length)) return
+  try{
+    statusText.textContent='Читаю заголовки…'
+    const pair = await Promise.all(inputs.map(el=>encode(el.files[0])))
+    const headers = await request({files:pair})
+    if(current!==revision) return
+    files=pair
+    groups.forEach((group,i)=>{
+      for(const [index,title] of ['Ключ','Количество','Стоимость'].entries()){
+        const label=document.createElement('label')
+        label.textContent=title
+        const select=document.createElement('select')
+        headers[i].forEach(name=>select.add(new Option(name,name)))
+        select.selectedIndex=index
+        select.onchange=clearReport
+        label.append(select)
+        group.append(label)
+      }
+    })
+    button.disabled=false
+    statusText.textContent='Проверьте соответствие полей.'
+  }catch(e){if(current===revision) statusText.textContent=e.message}
+}
+button.onclick=async ()=>{
+  clearReport()
+  const current=revision
+  statusText.textContent='Сверяю…'
+  try{
+    const columns=groups.map(group=>Array.from(group.querySelectorAll('select'),s=>s.value))
+    const result=await request({files,columns})
+    if(current!==revision) return
+    link.href='data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'+result.report
+    link.hidden=false
+    statusText.textContent='Строк в отчёте — '+result.count+'. Предпросмотр первых 100.'
+    const table=document.createElement('table')
+    for(const row of [['Ключ','Статус','№ A','Кол. A','Сумма A','№ B','Кол. B','Сумма B','Δ кол.','Δ суммы'],...result.preview]){
+      const tr=table.insertRow()
+      for(const value of row) tr.insertCell().textContent=value??'—'
+    }
+    preview.append(table)
+  }catch(e){if(current===revision) statusText.textContent=e.message}
+}
+</script></html>
